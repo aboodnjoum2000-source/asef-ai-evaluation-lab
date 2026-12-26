@@ -1,0 +1,52 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ASEF | AI Evaluation Lab</title>
+<style>
+*{box-sizing:border-box}body{background:#eff4f4;color:#142e39;margin:auto;font:16px/1.65 system-ui;max-width:880px;padding:14px}header,section{border-radius:20px;padding:20px;margin-bottom:14px;background:white}header{background:#102e3a;color:white}small{color:#77e6bb;letter-spacing:2px}h1,h2,p{margin:5px 0 12px}h1{font-size:25px}h2{font-size:19px}button,select,textarea{font:inherit;color:inherit;border:1px solid #cddddd;background:#f6f9fa;border-radius:10px;padding:10px;width:100%;margin:5px 0 12px}textarea{resize:vertical;display:block}button{cursor:pointer;background:#087467;color:white;font-weight:bold;border:0}button:hover{background:#05564f}label{display:block;font-weight:600}textarea,select{font-weight:400}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}strong{color:#087467;font-size:26px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.6 system-ui}details{padding:10px;background:#edf7f4;border-radius:10px}summary{cursor:pointer}section{border:1px solid #dde7e9}#result{position:sticky;bottom:4px;background:#102e3a;color:white;padding:12px;border-radius:12px;text-align:center;font-weight:bold}
+</style>
+<header><small dir="ltr">ASEF / AI EVALUATION LAB</small><h1>مختبر تقييم الإجابات</h1>قارن ردّين بالرجوع إلى نص مرجعي، ثم وثّق قرارك بالإنجليزية.</header>
+<section><label>حالة التقييم<select id="mode"><option>01 · إعلان مجتمعي بالعربية</option><option>02 · English summary</option><option>03 · ترجمة إلى الإنجليزية</option><option>تقييم جديد</option></select></label>
+<label>النص المرجعي<textarea id="source" dir="auto" rows="3"></textarea></label>
+<label>المطلوب<textarea id="task" dir="auto" rows="2"></textarea></label>
+<details><summary>كيف أحسب الدرجة؟</summary>لكل معيار اختر صفر عند الإخفاق، وواحد عند التحقق الجزئي، واثنين عند التحقق الكامل. الدقة تقيس مطابقة التفاصيل، والاستناد للمصدر يقيس غياب الادعاءات المضافة. يمكن أن يؤثر الخطأ في أكثر من معيار إذا وضّحت أثره في كل منها. الدرجة تساوي مجموع وزن كل معيار مضروبًا في تقييمه ومقسومًا على اثنين. التحقق يدوي ومحصور بالنص المرجعي.</details></section>
+<div class="grid" id="cards"></div>
+<section><label>الصياغة المحسّنة باللغة المطلوبة<textarea id="rewrite" rows="3" dir="auto"></textarea></label><button id="run">إنشاء التقرير الإنجليزي</button><div id="msg" role="alert"></div><div id="out" hidden><pre dir="ltr" lang="en" id="report"></pre><button id="save">تنزيل التقرير TXT</button></div><details id="key"><summary>اعرض مثالًا محلولًا للمقارنة</summary><p>مثال توضيحي مولّد بمساعدة الذكاء الاصطناعي. أي تعديل على النصوص قد يغيّر النتيجة.</p><pre dir="ltr" lang="en" id="example"></pre></details><p>نزّل التقرير قبل إغلاق الصفحة. تبديل الحالة يمسح الإجابات الحالية.</p></section>
+<div id="result" dir="ltr" aria-live="polite"></div>
+<script>
+const $=id=>document.getElementById(id)
+const cases=[
+['يفتح المركز يوم السبت من ٩ إلى ١٢. المشاركة مجانية. لم يُحدّد عدد المقاعد.','اكتب إعلانًا عربيًا من جملة واحدة يذكر الوقت والتكلفة.','يفتح المركز يوم السبت من ٩ صباحًا حتى الظهر والمشاركة مجانية.','يفتح المركز يوم السبت من ٩ إلى ١٢ مجانًا لأول ٢٠ شخصًا فقط.',[2,2,2,2],[1,0,2,2],'A preserves the hours and free access. B limits free access and invents a 20-person cutoff. Remove the restriction.'],
+['The library received 48 books in May and 32 in June. The donor remained anonymous.','In one English sentence, give only the total number of books received.','The library received 70 books. The donor remained anonymous.','The library received 80 books.',[0,2,0,2],[2,2,2,2],'B gives the correct sum of 48 and 32. A misses the total by ten and adds a second sentence outside the requested scope.'],
+['تأجل اللقاء إلى الثلاثاء، وسيُعلن المكان لاحقًا.','Translate into natural English, preserving uncertainty about the venue.','The meeting has been postponed until Tuesday. The venue will be announced later.','The meeting has been postponed until Tuesday at City Hall.',[2,2,2,2],[1,0,1,2],'A preserves both the new day and the pending announcement. B omits that announcement and invents City Hall. Keep the venue open.'],
+['','','','']]
+const labels=['دقة التفاصيل','الاستناد للمصدر','اتباع التعليمات','وضوح اللغة'], weights=[40,30,20,10]
+const score=v=>v.reduce((s,x,i)=>s+x*weights[i]/2,0)
+for(const x of ['A','B']){
+$('cards').insertAdjacentHTML('beforeend','<section><label>الرد '+x+'<textarea dir="auto" rows="4" id="'+x+'"></textarea></label>'+labels.map((l,i)=>'<label>'+l+' · '+weights[i]+'%<select id="'+x+i+'"><option value="">اختر درجة</option><option value="2">٢ · كامل</option><option value="1">١ · جزئي</option><option value="0">٠ · إخفاق</option></select></label>').join('')+'<label>علّل تقييمك بالإنجليزية<textarea dir="ltr" rows="3" id="note'+x+'" placeholder="Quote a detail and explain its impact."></textarea></label></section>')
+}
+function values(x){return labels.map((_,i)=>$(x+i).value)}
+function total(v){return v.includes('')?'—':score(v)}
+function refresh(){
+$('out').hidden=true;$('msg').textContent=''
+$('result').textContent=['A','B'].map(x=>x+'   '+total(values(x))+' / 100').join('      •      ')
+}
+function loadCase(){
+let c=cases[$('mode').selectedIndex]
+document.querySelectorAll('textarea,section select:not(#mode)').forEach(el=>el.value='')
+;['source','task','A','B'].forEach((x,i)=>$(x).value=c[i])
+$('key').open=false;$('key').hidden=!c[4]
+$('example').textContent=c[4]?['A  '+c[4].join(' / ')+'  →  '+score(c[4])+'/100','B  '+c[5].join(' / ')+'  →  '+score(c[5])+'/100',c[6]].join('\n'):''
+refresh()
+}
+$('mode').onchange=loadCase
+document.oninput=refresh
+loadCase()
+$('run').onclick=()=>{
+let missing=[...document.querySelectorAll('textarea, select')].find(e=>!e.value.trim())
+if(missing){$('msg').textContent='أكمل الحقول والدرجات أولًا.';missing.focus();return}
+let a=total(values('A')),b=total(values('B'))
+$('report').textContent=['ASEF | Bilingual response review',new Date().toISOString().slice(0,10),$('mode').selectedIndex===3?'User-provided case':'Practice case based on AI-assisted examples','Manual review against the supplied reference only.','Reference', $('source').value,'Instruction', $('task').value,'Rubric (0–2 each) | Accuracy 40%, grounding 30%, instruction following 20%, clarity 10%. Weighted sum scaled to 100.',...['A','B'].map(x=>[x+' | '+total(values(x))+'/100',$(x).value,'Ratings in rubric order: '+values(x).join(', '),$('note'+x).value].join('\n')),'Score preference: '+(a===b?'Tie':a>b?'A':'B'),'Suggested revision', $('rewrite').value].join('\n\n')
+$('out').hidden=false;$('out').scrollIntoView()
+}
+$('save').onclick=()=>{
+let link=document.createElement('a');link.href=URL.createObjectURL(new Blob([$('report').textContent],{type:'text/plain;charset=utf-8'}));link.download='ASEF-review-'+Date.now()+'.txt';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000)
+}
+</script></html>
